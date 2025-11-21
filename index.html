@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Matching Colors Game</title>
+  <style>
+    :root{
+      --bg: #f3f7fb;
+      --card: #ffffff;
+      --muted: #6b7280;
+      --success: #10b981;
+      --danger: #ef4444;
+      --accent: #2563eb;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+
+    *{box-sizing:border-box}
+
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      background:linear-gradient(180deg,var(--bg), #eef6ff 60%);
+      padding:28px;
+      color:#111827;
+    }
+
+    .app{
+      width:880px;
+      max-width:96%;
+      background:var(--card);
+      border-radius:12px;
+      box-shadow:0 10px 40px rgba(16,24,40,0.08);
+      padding:24px;
+    }
+
+    h1{ margin:0 0 8px; font-size:20px; text-align:center;}
+    p.lead{ margin:0 0 18px; color:var(--muted); text-align:center; }
+
+    .board {
+      display:flex;
+      gap:28px;
+      align-items:flex-start;
+      justify-content:space-between;
+      flex-wrap:wrap;
+    }
+
+    /* Left: draggable items */
+    .palette {
+      flex:1 1 320px;
+      min-width:260px;
+      padding:18px;
+      border-radius:10px;
+      background:linear-gradient(180deg,#fff,#fbfdff);
+      border:1px solid rgba(15,23,42,0.04);
+      box-shadow:0 6px 18px rgba(15,23,42,0.03);
+    }
+    .palette h2{ font-size:14px; margin:0 0 12px; color:#0f172a; }
+    .items {
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      justify-content:flex-start;
+    }
+    .item {
+      width:80px;
+      height:80px;
+      border-radius:10px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      color:#fff;
+      font-weight:700;
+      cursor:grab;
+      user-select:none;
+      box-shadow:0 6px 14px rgba(2,6,23,0.06);
+      transition:transform .12s ease, opacity .12s ease;
+    }
+    .item:active{ cursor:grabbing; transform:scale(.98) }
+    .item.dragging{ opacity:.6 }
+
+    .red  { background:#ef4444; }
+    .blue { background:#2563eb; }
+    .green{ background:#10b981; }
+    .yellow{ background:#f59e0b; }
+    .purple{ background:#8b5cf6; }
+    .orange{ background:#fb923c; }
+
+    /* Right: matching slots */
+    .targets {
+      flex:1 1 420px;
+      min-width:300px;
+      padding:18px;
+      border-radius:10px;
+      background:linear-gradient(180deg,#fff,#fbfdff);
+      border:1px solid rgba(15,23,42,0.04);
+      box-shadow:0 6px 18px rgba(15,23,42,0.03);
+    }
+    .targets h2{ font-size:14px; margin:0 0 12px; color:#0f172a; }
+    .slots {
+      display:grid;
+      grid-template-columns:repeat(2,1fr);
+      gap:12px;
+    }
+    .slot {
+      height:90px;
+      border:2px dashed rgba(15,23,42,0.08);
+      border-radius:10px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:700;
+      color:var(--muted);
+      background:linear-gradient(180deg,#fff,#fbfcff);
+      transition:background .12s ease, border-color .12s ease;
+      position:relative;
+    }
+    .slot[data-accept] { text-transform:capitalize; }
+    .slot.correct {
+      border-style:solid;
+      border-color:var(--success);
+      background:linear-gradient(180deg,#ecfdf5,#ffffff);
+      color:#065f46;
+    }
+    .slot.wrong {
+      animation:shake .28s;
+      border-color:var(--danger);
+      background:linear-gradient(180deg,#fff5f5,#ffffff);
+      color:#7f1d1d;
+    }
+
+    @keyframes shake {
+      0%{ transform:translateX(0) }
+      20%{ transform:translateX(-6px) }
+      40%{ transform:translateX(6px) }
+      60%{ transform:translateX(-4px) }
+      80%{ transform:translateX(4px) }
+      100%{ transform:translateX(0) }
+    }
+
+    /* Controls + feedback */
+    .footer {
+      display:flex;
+      gap:12px;
+      align-items:center;
+      justify-content:space-between;
+      margin-top:18px;
+    }
+    .controls { display:flex; gap:8px; align-items:center; }
+    button {
+      padding:8px 12px;
+      border-radius:10px;
+      border:0;
+      cursor:pointer;
+      font-weight:600;
+      box-shadow:0 6px 14px rgba(2,6,23,0.06);
+    }
+    .btn-primary { background:var(--accent); color:white; }
+    .btn-ghost { background:#f8fafc; color:#111827; border:1px solid rgba(2,6,23,0.04) }
+
+    .status { font-weight:700; color:var(--muted); }
+    .score { color:var(--accent); }
+
+    /* small responsive tweaks */
+    @media (max-width:720px){
+      .board{ flex-direction:column; gap:12px; }
+      .slots { grid-template-columns:repeat(3,1fr) }
+      .item{ width:70px; height:70px }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Matching Colors Game">
+    <h1>Matching Colors — Drag the color to its name</h1>
+    <p class="lead">Drag the colored square into the matching labeled box. Score increases for each correct match.</p>
+
+    <div class="board">
+      <!-- Left: draggable palette -->
+      <div class="palette" aria-hidden="false">
+        <h2>Colors</h2>
+        <div class="items" id="items">
+          <div class="item red"    draggable="true" id="c-red"    data-color="red"   aria-grabbed="false">Red</div>
+          <div class="item blue"   draggable="true" id="c-blue"   data-color="blue"  aria-grabbed="false">Blue</div>
+          <div class="item green"  draggable="true" id="c-green"  data-color="green" aria-grabbed="false">Green</div>
+          <div class="item yellow" draggable="true" id="c-yellow" data-color="yellow" aria-grabbed="false">Yellow</div>
+          <div class="item purple" draggable="true" id="c-purple" data-color="purple" aria-grabbed="false">Purple</div>
+          <div class="item orange" draggable="true" id="c-orange" data-color="orange" aria-grabbed="false">Orange</div>
+        </div>
+      </div>
+
+      <!-- Right: target slots -->
+      <div class="targets" aria-hidden="false">
+        <h2>Match to the names</h2>
+        <div class="slots" id="slots">
+          <div class="slot" data-accept="red"    id="s-red">red</div>
+          <div class="slot" data-accept="blue"   id="s-blue">blue</div>
+          <div class="slot" data-accept="green"  id="s-green">green</div>
+          <div class="slot" data-accept="yellow" id="s-yellow">yellow</div>
+          <div class="slot" data-accept="purple" id="s-purple">purple</div>
+          <div class="slot" data-accept="orange" id="s-orange">orange</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="controls">
+        <button class="btn-primary" id="shuffleBtn" title="Shuffle colors">Shuffle</button>
+        <button class="btn-ghost" id="resetBtn" title="Reset game">Reset</button>
+      </div>
+
+      <div class="status" aria-live="polite">
+        Score: <span class="score" id="score">0</span> / <span id="total">6</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Simple, robust drag & drop matching logic
+
+    const itemsContainer = document.getElementById('items');
+    const slotsContainer = document.getElementById('slots');
+    const items = document.querySelectorAll('.item');
+    const slots = document.querySelectorAll('.slot');
+    const resetBtn = document.getElementById('resetBtn');
+    const shuffleBtn = document.getElementById('shuffleBtn');
+    const scoreEl = document.getElementById('score');
+    const totalEl = document.getElementById('total');
+
+    let score = 0;
+    const total = slots.length;
+    totalEl.textContent = total;
+
+    // Helper: set aria and dragging class
+    function onDragStart(e){
+      e.dataTransfer.setData('text/plain', e.target.id);
+      e.dataTransfer.effectAllowed = 'move';
+      e.target.classList.add('dragging');
+      e.target.setAttribute('aria-grabbed','true');
+    }
+    function onDragEnd(e){
+      e.target.classList.remove('dragging');
+      e.target.setAttribute('aria-grabbed','false');
+    }
+
+    // Attach drag listeners to items
+    items.forEach(it => {
+      it.addEventListener('dragstart', onDragStart);
+      it.addEventListener('dragend', onDragEnd);
+    });
+
+    // Allow drop on each slot
+    slots.forEach(slot => {
+      // When an item is dragged over a slot
+      slot.addEventListener('dragover', function(e){
+        e.preventDefault(); // must preventDefault to allow drop
+        this.classList.add('hover');
+        e.dataTransfer.dropEffect = 'move';
+      });
+
+      slot.addEventListener('dragleave', function(){
+        this.classList.remove('hover');
+      });
+
+      slot.addEventListener('drop', function(e){
+        e.preventDefault();
+        this.classList.remove('hover');
+
+        const draggedId = e.dataTransfer.getData('text/plain');
+        if (!draggedId) return;
+
+        const draggedEl = document.getElementById(draggedId);
+        if (!draggedEl) return;
+
+        // If slot already has a child (an item placed), do nothing
+        // (or you could allow swapping: implement later)
+        if (this.querySelector('.item')) {
+          // small visual feedback: shake the slot
+          this.classList.add('wrong');
+          setTimeout(()=> this.classList.remove('wrong'), 300);
+          return;
+        }
+
+        const color = draggedEl.dataset.color;
+        const accept = this.dataset.accept;
+
+        if (color === accept) {
+          // correct match
+          this.classList.add('correct');
+          // visually insert the dragged element into the slot and disable dragging
+          this.appendChild(draggedEl);
+          draggedEl.draggable = false;
+          draggedEl.style.cursor = 'default';
+          // increase score
+          score++;
+          scoreEl.textContent = score;
+          // optional: announce success for accessibility
+          this.setAttribute('aria-label', `${accept} matched`);
+          // if finished show small completion (simple alert)
+          if (score === total) {
+            // small delay so last drop UI settles
+            setTimeout(()=> alert(`Well done! You matched all ${total} colors.`), 100);
+          }
+        } else {
+          // wrong match -> visual feedback
+          this.classList.add('wrong');
+          setTimeout(()=> this.classList.remove('wrong'), 300);
+          // brief shake on incorrect item
+          draggedEl.classList.add('dragging');
+          setTimeout(()=> draggedEl.classList.remove('dragging'), 200);
+        }
+      });
+    });
+
+    // Reset game: move all items back to palette and reset score + UI
+    function resetGame(){
+      // Move all item elements back into the itemsContainer in original order (shuffle will randomize if used)
+      const allItems = Array.from(document.querySelectorAll('.item'));
+      allItems.forEach(it => {
+        it.draggable = true;
+        it.style.cursor = 'grab';
+        itemsContainer.appendChild(it);
+      });
+      // Clear slot styles
+      slots.forEach(s => {
+        s.classList.remove('correct','wrong');
+        s.removeAttribute('aria-label');
+      });
+      score = 0;
+      scoreEl.textContent = score;
+    }
+
+    // Shuffle (randomize order of items in palette)
+    function shuffleItems(){
+      const arr = Array.from(itemsContainer.children);
+      for (let i = arr.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      arr.forEach(node => itemsContainer.appendChild(node));
+    }
+
+    // Attach buttons
+    resetBtn.addEventListener('click', resetGame);
+    shuffleBtn.addEventListener('click', shuffleItems);
+
+    // Initialize: shuffle once so order isn't always the same
+    shuffleItems();
+
+    // Accessibility: keyboard support (basic)
+    // Allow selecting an item with Enter to "pick it up" and pressing Enter on a slot to "drop" it.
+    // This is a simple implementation: using a focusedItem variable.
+    let focusedItemId = null;
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        // cancel pick
+        focusedItemId = null;
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === ' ') && document.activeElement.classList.contains('item')) {
+        // pick up item
+        focusedItemId = document.activeElement.id;
+        document.activeElement.classList.add('dragging');
+      } else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement.classList.contains('slot') && focusedItemId) {
+        // drop into slot if focused and acceptable
+        const slot = document.activeElement;
+        const draggedEl = document.getElementById(focusedItemId);
+        if (!draggedEl) return;
+        // simulate drop logic
+        if (slot.querySelector('.item')) {
+          slot.classList.add('wrong');
+          setTimeout(()=> slot.classList.remove('wrong'), 300);
+        } else if (draggedEl.dataset.color === slot.dataset.accept) {
+          slot.appendChild(draggedEl);
+          draggedEl.draggable = false;
+          draggedEl.style.cursor = 'default';
+          slot.classList.add('correct');
+          score++; scoreEl.textContent = score;
+          if (score === total) setTimeout(()=> alert(`Well done! You matched all ${total} colors.`), 100);
+        } else {
+          slot.classList.add('wrong');
+          setTimeout(()=> slot.classList.remove('wrong'), 300);
+        }
+        // clear focus pick
+        draggedEl.classList.remove('dragging');
+        focusedItemId = null;
+      }
+    });
+
+  </script>
+</body>
+</html>
